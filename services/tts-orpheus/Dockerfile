@@ -24,7 +24,7 @@ RUN /bin/sh /tmp/extract-runtime.sh /tmp/llama-b12464-bin-ubuntu-x64.tar.gz /opt
 
 FROM ${LLAMA_CPP_IMAGE} AS llama_cpu_runtime
 
-FROM node:24.23.0-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS native_libs
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS native_libs
 RUN mkdir -p /opt/native-libs && \
     cp -a /usr/lib/*/libstdc++.so.6* /opt/native-libs/ && \
     cp -a /usr/lib/*/libgcc_s.so.1* /opt/native-libs/
