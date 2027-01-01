@@ -52,6 +52,11 @@ tasks:
       - uv run python tools/drill_production_data.py {{.CLI_ARGS}}
       - uv run python tools/drill_edge.py
 
+  documents:drill:
+    desc: Start the reading of documents with the production files, check it and remove everything. Usage, task documents:drill -- FOLDER_OF_THE_MODELS (needs Docker or Podman)
+    cmds:
+      - uv run python tools/drill_documents.py {{.CLI_ARGS}}
+
   lint:
     desc: Run Ruff, basedpyright (strict), import-linter, JSON Schema validation, SAST/DAST/CI-model verification, gitleaks, Biome, and TypeScript tsc
     preconditions:

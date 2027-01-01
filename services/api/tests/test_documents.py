@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
 import ssl
 from collections.abc import AsyncGenerator, AsyncIterator, Mapping
 from datetime import datetime, timedelta
@@ -34,6 +35,8 @@ from ssra_api.documents.infrastructure import clamd as clamd_module
 from ssra_api.documents.infrastructure import gateway as gateway_module
 from ssra_core import metrics, utc_now
 from ssra_documents import MAX_DOCUMENT_BYTES, MAX_READING_BYTES, approved_model_versions
+from ssra_documents.legibility import Advice, Legibility
+from ssra_documents.numbers import Doubt
 
 PDF = b"%PDF-1.7 synthetic"
 SECRET_TEXT = "Synthetic Trading Company of Juba"
@@ -864,3 +867,21 @@ def test_the_older_routes_stay_closed_and_name_their_successor(reference: Api) -
         assert response.status_code == 503
         assert CHECK in response.json()["detail"]
     assert "deprecated" not in paths[CHECK]["post"]
+
+
+def test_the_runbook_explains_every_word_of_an_answer_and_its_status() -> None:
+    runbook = Path(__file__).resolve().parents[3] / "docs/runbooks/document-reading.md"
+    _, _, text = runbook.read_text(encoding="utf-8").partition("## Words in an answer\n")
+    refusals, _, others = text.partition("**Why a value is doubted")
+    doubts, _, advice = others.partition("**Whether the page is clear")
+    advice, _, _ = advice.partition("\n## ")
+    rows = re.findall(r"^\| (`.+?) \| (\d{3}) \|", refusals, re.M)
+    explained = {
+        word: int(status) for words, status in rows for word in re.findall(r"`(\w+)`", words)
+    }
+    assert explained == {
+        refusal.value: DocumentRefusedError(refusal).status_code for refusal in Refusal
+    }
+    first_cells = re.findall(r"^\| (`.+?) \|", doubts, re.M)
+    assert set(re.findall(r"`(\w+)`", " ".join(first_cells))) == set(Doubt)
+    assert set(re.findall(r"`(\w+)`", advice)) - {"legibility", "advice"} == {*Legibility, *Advice}

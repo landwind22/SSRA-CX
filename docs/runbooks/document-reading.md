@@ -19,6 +19,10 @@ Visitors can have a document checked only while this is on. By default it is off
 
 Do not use reference mode to get around one of them.
 
+In production no visitor gets to it yet. The web server and the entrance wait until the core API and the runtime are healthy, and both answer 503 until `OQ-015` is settled. Only `/v1/documents/` of the core API works before that.
+
+To see the whole path with the production files, without real data, run `task documents:drill -- FOLDER_OF_THE_MODELS`. It starts reader, gateway, core API and Valkey with synthetic certificates, checks them and removes everything.
+
 ## Switch it on
 
 ### 1. Get the models
@@ -102,7 +106,7 @@ docker compose --env-file .env.production -f infra/compose/docker-compose.yml \
   -f infra/compose/docker-compose.prod.yml -f infra/compose/docker-compose.documents.yml --profile prod up -d --wait
 ```
 
-In production the other routes of the core API still answer 503 (`OQ-015`). That does not stop this one.
+In production this command ends with an error while `OQ-015` is open, because the core API never becomes healthy. The reading works all the same. Check it as follows.
 
 ### 6. Check
 
@@ -132,7 +136,7 @@ Each gateway obeys within about 2 seconds. To open it again, use `task switches 
 | What you see | What it means | What to do |
 |---|---|---|
 | `scan_unavailable` | The scanner is silent, its list is too old, or it gave an unknown answer | Look at `document_scan_failed cause=` in the log of the core API |
-| `reading_unavailable` | The gateway gave no usable reading | Look at `document_reader_failed failure=` in the log of the gateway |
+| `reading_unavailable` | The gateway gave no usable reading | Look at `document_reader_failed failure=` in the log of the gateway. After a new installation, or when Valkey has lost its data, the reading is stopped until `task switches -- confirm --by NAME` |
 | `failure=other_models` | The reader has other model files than this version expects | Compare the versions of both images |
 | The reader does not start: `ModelRefusedError` | A model file is missing or has another digest | Run `tools/fetch_document_models.py DIR --check-only` |
 | `busy` | Another document is being read | Normal. If it stays so, add `--scale document-reader=2` to the start command (not tried yet), or let `SSRA_DOCUMENT_READER_URL` name a faster computer |
@@ -140,6 +144,38 @@ Each gateway obeys within about 2 seconds. To open it again, use `task switches 
 | `document_malware_found` in the security events | A document had malware. It was not read | Follow the [incident runbook](./security-incident-and-cra-reporting.md) if it repeats |
 
 The counter `ssra_document_readings_total` of the gateway has the results `ok`, `refused`, `busy`, `failed`, `stopped` and `over_budget`. Two alerts use it: `SsraDocumentReaderFailing` and `SsraDocumentPagesUsedUp`. No log line has text of a document.
+
+## Words in an answer
+
+`GET /v1/documents/capability` says whether documents are read. `POST /v1/documents/check?language=en` takes the file itself as the body, with its `Content-Type`, and answers with the values or with a reason.
+
+**Why a file was refused (`reason`):**
+
+| Word | Status | Meaning |
+|---|---|---|
+| `too_large` | 413 | More than 10 MiB |
+| `unsupported_kind`, `kind_differs_from_content_type` | 415 | Not PDF, JPEG, PNG, WebP or TIFF, or not what the header says |
+| `malware_found` | 422 | The scanner found malware |
+| `encrypted_or_damaged_pdf`, `no_pages`, `empty_page`, `unreadable_image`, `image_too_large`, `too_large_to_open`, `unreadable_document` | 422 | The reader could not open it safely |
+| `time_limit_exceeded` | 504 | It took longer than `SSRA_DOCUMENT_TIMEOUT_SECONDS` |
+| `busy`, `daily_limit_reached`, `scan_unavailable`, `reading_unavailable` | 503 | See the table above |
+| `idempotency_key_not_supported` | 400 | No answer is kept, so none can be repeated |
+
+**Why a value is doubted (`doubts`):**
+
+| Word | Meaning |
+|---|---|
+| `lookalike_letters` | It has a letter such as `O` or `l` among its digits |
+| `unusual_grouping` | The groups of digits do not fit a number |
+| `second_reading_differs`, `no_second_reading` | The second model read something else, or did not read it |
+| `numbers_of_page_unreliable` | The two models disagree about many numbers of the page |
+| `low_confidence` | The model itself was unsure |
+| `identity_value` | It points to a person, a business or an account |
+| `irregular_table` | Its table has rows with different numbers of cells |
+| `hidden_text_on_page` | The page holds text that it does not show |
+| `language_not_supported` | The reader was not tested in this language |
+
+**Whether the page is clear (`legibility`, `advice`):** `legible`, `partly_legible` or `not_legible`, and what to do better: `no_text_found`, `blurred`, `faint_or_dark`, `small_print`, `language_not_supported`, `hidden_text`, `more_pages_than_read`.
 
 ## Make a draft from a scanned act
 

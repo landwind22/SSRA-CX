@@ -110,4 +110,5 @@ flowchart LR
 - `services/document-reader/measure.py` with `evals/datasets/document-reading-key.json`. Its limits stop a worse model: on clean pages at most 0.5 % of the numbers may be wrong without a doubt, on bad photos at most 1 %. The results are in the [measurements](../ai-governance/document-reading-evaluation.md).
 - `services/document-reader/tests`, `libs/ssra_documents/tests`, `services/agent-runtime/tests/test_document_route.py`, `services/api/tests/test_documents.py`, `apps/web/tests/documents.test.mjs`.
 - `libs/ssra_security/tests/test_supply_chain_policy.py`: an image with ONNX Runtime must switch its reports off.
+- `tools/drill_documents.py` (CI job `document-reader`) starts reader, gateway and core API with the production files. Only the gateway reaches the reader, the reader reaches nothing, malware is refused, nothing is read without the scanner, and no log has a word of the page.
 - The image was started on 2027-01-01 with Podman 5.4.2, read-only, without rights and on a network without a way out. It read a PDF and a photo and refused a picture that is made to fill the memory.

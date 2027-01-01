@@ -57,6 +57,8 @@ The Compose files read `.env` in the main folder. The GPU stack passes every lin
    docker compose --env-file .env.production -f infra/compose/docker-compose.yml -f infra/compose/docker-compose.prod.yml --profile prod up -d --wait
    ```
 
+   Use Docker Compose for this. podman-compose 1.3.0 does not know the form `${NAME:+text}`, which two services need.
+
    Prometheus and Alertmanager start with it. Send a test alert and see it arrive before you rely on it.
 7. Say that nothing has to be stopped. Until then, only public answers work ([what the command does](./README.md#2-emergency-kill-switches-model-tool-channel)):
 
