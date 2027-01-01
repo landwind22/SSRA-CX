@@ -64,10 +64,13 @@ class ExtractedField(BaseModel):
 _ALWAYS_REVIEWED = frozenset({FieldName.TIN, FieldName.ACCOUNT_NUMBER})
 
 # A value is made of digits and the letters that look like them, so that a misread one is found too.
+# Every repetition has an upper bound, because the text comes from strangers: matching stays fast, and
+# no value is longer than `ExtractedField` allows.
 _D = r"[\doOlIiızZsSB|]"
-_N = rf"(?:\d{_D}*|{_D}*\d{_D}*)"
+_N = rf"(?={_D}{{0,19}}\d){_D}{{1,20}}"
+_PARTS = rf"(?:[.,]{_D}{{1,20}}){{0,6}}"
 # The same as a whole word of at least two characters, as the groups of a long number are.
-_GROUP = rf"(?=[^\s\-]*\d){_D}{{2,}}(?![^\W_])"
+_GROUP = rf"(?={_D}{{0,19}}\d){_D}{{2,20}}(?![^\W_])"
 _LONG_NUMBER = rf"{_GROUP}(?:[ \-]{_GROUP}){{0,6}}"
 _MONTH = (
     r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|"
@@ -111,13 +114,13 @@ _PATTERNS: tuple[tuple[FieldName, re.Pattern[str]], ...] = (
     ),
     (
         FieldName.RATE,
-        re.compile(rf"(?<![\w.,])(?P<value>{_N}(?:[.,]{_D}+)?\s?[%٪])"),
+        re.compile(rf"(?<![\w.,|])(?P<value>{_N}(?:[.,]{_D}{{1,20}})?\s?[%٪])"),
     ),
     (
         FieldName.AMOUNT,
         re.compile(
-            rf"(?<!\w)(?P<value>(?:SSP|USD|US\$|\$|£)\s?{_N}(?:[.,]{_D}+)*"
-            rf"|{_N}(?:[.,]{_D}+)*\s?(?:SSP|USD)\b)"
+            rf"(?<![\w|])(?P<value>(?:SSP|USD|US\$|\$|£)\s?{_N}{_PARTS}"
+            rf"|{_N}{_PARTS}\s?(?:SSP|USD)\b)"
         ),
     ),
 )
@@ -133,11 +136,6 @@ def _doubts(
     name: FieldName, value: str, line: TextLine, page: PageReading, language: str
 ) -> set[Doubt]:
     doubts = doubts_about_numbers(value, line.second_text, is_value=True)
-    if Doubt.SECOND_READING_DIFFERS in doubts and line.second_text is not None:
-        # The second reading covers the whole line, so ask only whether this value is in it.
-        wanted = "".join(re.findall(r"\d", western_digits(value)))
-        if wanted in "".join(re.findall(r"[\d]", western_digits(line.second_text))):
-            doubts.discard(Doubt.SECOND_READING_DIFFERS)
     if name in {FieldName.DATE, FieldName.DOCUMENT_REFERENCE, FieldName.TIN}:
         doubts.discard(Doubt.GROUPING)
     if name in _ALWAYS_REVIEWED:
@@ -150,6 +148,8 @@ def _doubts(
         doubts.add(Doubt.IRREGULAR_TABLE)
     if page.hidden_words:
         doubts.add(Doubt.HIDDEN_TEXT)
+    if page.has_unreliable_numbers:
+        doubts.add(Doubt.UNRELIABLE_PAGE)
     return doubts
 
 

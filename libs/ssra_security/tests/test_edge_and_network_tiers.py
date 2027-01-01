@@ -87,7 +87,9 @@ def test_only_a_proxy_that_the_operator_names_states_an_address() -> None:
 
 def test_every_limit_counts_visitors() -> None:
     zones = _values("nginx.conf", "limit_req_zone") + _values("nginx.conf", "limit_conn_zone")
-    assert len(zones) == 4
+    # One limit is for all visitors together: the documents that wait in memory (ADR-058).
+    zones.remove("$server_name zone=ssra_documents:1m")
+    assert len(zones) == 5
     assert {zone.split()[0] for zone in zones} == {"$ssra_visitor"}
 
 

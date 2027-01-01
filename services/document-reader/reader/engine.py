@@ -14,15 +14,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import onnxruntime as ort
 from PIL import Image
 from scipy import ndimage
+
+# The official builds report their use to Microsoft unless this is set before the import.
+os.environ["ORT_DISABLE_TELEMETRY"] = "1"
+import onnxruntime as ort
 
 _LINE_HEIGHT = 48
 _WIDEST_LINE = 3200
@@ -50,7 +54,6 @@ class Line:
     script: str = "latin"
     second_text: str | None = None
     weakest: float = 1.0
-    extra: dict[str, Any] = field(default_factory=dict[str, Any])
 
 
 def logical_order(shown: str) -> str:

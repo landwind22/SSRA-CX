@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 import pytest
@@ -15,6 +16,7 @@ from ssra_documents import (
     approved_model_versions,
     document_legibility,
     extract_fields,
+    lookalike_words,
     sniff_kind,
 )
 
@@ -111,6 +113,15 @@ def test_readings_that_differ_need_a_person() -> None:
     assert field.status is FieldStatus.REVIEW_REQUIRED
 
 
+@pytest.mark.parametrize(
+    ("read", "second"),
+    [("1,000", "11,000"), ("1,000", "1,000,000"), ("1,000", "10.00"), ("50", "500")],
+)
+def test_a_part_of_a_longer_number_is_no_agreement(read: str, second: str) -> None:
+    line = {"text": f"SSP {read}", "second_text": f"SSP {second}"}
+    assert Doubt.SECOND_READING_DIFFERS in extract_fields(reading(line), language="en")[0].doubts
+
+
 def test_another_number_on_the_line_does_not_cast_doubt_on_this_one() -> None:
     line = {"text": "1. Total SSP 1,000", "second_text": "Total SSP 1,000"}
     assert extract_fields(reading(line), language="en")[0].doubts == []
@@ -134,12 +145,41 @@ def test_hidden_text_casts_doubt_on_every_value_of_the_page() -> None:
     assert field.doubts == [Doubt.HIDDEN_TEXT]
 
 
+def test_agreement_proves_nothing_on_a_page_where_the_readings_often_differ() -> None:
+    differing = [{"text": f"SSP {n}00", "second_text": f"SSP {n}60"} for n in range(1, 4)]
+    read = reading("SSP 1,000", *differing)
+    assert extract_fields(read, language="en")[0].doubts == [Doubt.UNRELIABLE_PAGE]
+    assert document_legibility(read, language="en") == (Legibility.PARTLY, ["small_print"])
+
+
 @pytest.mark.parametrize("language", ["din", "nus", "bfa", "zne", "shk", "xx"])
 def test_a_language_that_was_not_measured_needs_a_person(language: str) -> None:
     read = reading("SSP 1,000 for the long text on this page")
     assert Doubt.LANGUAGE in extract_fields(read, language=language)[0].doubts
     assert document_legibility(read, language=language)[0] is Legibility.PARTLY
     assert document_legibility(read, language="en")[0] is Legibility.LEGIBLE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SSP " + "1," * 990,
+        "SSP " + "1" * 1990,
+        "1|" * 1000,
+        "|." * 1000,
+        "TIN " + "12 " * 660,
+        "o" * 2000,
+        "1o" * 1000,
+        "Ref no " + "1" * 1990,
+        "l,1" * 660 + "%",
+    ],
+)
+def test_a_hostile_line_is_handled_fast(text: str) -> None:
+    started = time.perf_counter()
+    fields = extract_fields(reading(*[text[:2000]] * 20), language="en")
+    lookalike_words(text)
+    assert time.perf_counter() - started < 1
+    assert all(len(field.value) <= 200 for field in fields)
 
 
 def test_an_empty_or_unclear_page_says_what_to_do() -> None:
